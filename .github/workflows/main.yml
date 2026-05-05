@@ -1,6 +1,5 @@
 name: Transfer Drive to Gofile
 
-# Esto permite ejecutar la acción manualmente y pedirte el link
 on:
   workflow_dispatch:
     inputs:
@@ -11,7 +10,7 @@ on:
 
 jobs:
   transferir_archivo:
-    runs-on: ubuntu-latest # Usaremos el servidor más rápido de GitHub (Linux)
+    runs-on: ubuntu-latest
 
     steps:
       - name: Instalar herramientas (gdown y requests)
@@ -24,12 +23,25 @@ jobs:
           python -c "
           import os, requests, gdown
 
-          url = os.environ.get('DRIVE_URL')
+          raw_url = os.environ.get('DRIVE_URL')
           print('⬇️ Intentando descargar desde Google Drive...')
           
-          # Descargar desde Drive
+          # Extraer el ID exacto del archivo para no depender de 'fuzzy'
+          file_id = ''
+          if 'id=' in raw_url:
+              file_id = raw_url.split('id=')[1].split('&')[0]
+          elif '/d/' in raw_url:
+              file_id = raw_url.split('/d/')[1].split('/')[0]
+              
+          # Crear un enlace de descarga directa infalible
+          if file_id:
+              url = f'https://drive.google.com/uc?id={file_id}'
+          else:
+              url = raw_url
+
+          # Descargar desde Drive (ya sin el parámetro problemático)
           try:
-              file_path = gdown.download(url, None, quiet=False, fuzzy=True)
+              file_path = gdown.download(url, None, quiet=False)
           except Exception as e:
               print('❌ Error con gdown:', e)
               exit(1)
