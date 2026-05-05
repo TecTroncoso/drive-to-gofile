@@ -1,0 +1,67 @@
+name: Transfer Drive to Gofile
+
+# Esto permite ejecutar la acción manualmente y pedirte el link
+on:
+  workflow_dispatch:
+    inputs:
+      drive_url:
+        description: 'Pega aquí el enlace público de Google Drive'
+        required: true
+        type: string
+
+jobs:
+  transferir_archivo:
+    runs-on: ubuntu-latest # Usaremos el servidor más rápido de GitHub (Linux)
+
+    steps:
+      - name: Instalar herramientas (gdown y requests)
+        run: pip install -q gdown requests
+
+      - name: Ejecutar Descarga y Subida
+        env:
+          DRIVE_URL: ${{ inputs.drive_url }}
+        run: |
+          python -c "
+          import os, requests, gdown
+
+          url = os.environ.get('DRIVE_URL')
+          print('⬇️ Intentando descargar desde Google Drive...')
+          
+          # Descargar desde Drive
+          try:
+              file_path = gdown.download(url, None, quiet=False, fuzzy=True)
+          except Exception as e:
+              print('❌ Error con gdown:', e)
+              exit(1)
+              
+          if not file_path:
+              print('❌ Error: No se pudo descargar. Verifica que el link sea público.')
+              exit(1)
+              
+          print(f'\n✅ Archivo descargado: {file_path}')
+          print(f'📦 Tamaño: {os.path.getsize(file_path) / (1024*1024):.2f} MB')
+          
+          print('\n🔍 Buscando el mejor servidor de Gofile...')
+          server_res = requests.get('https://api.gofile.io/servers').json()
+          
+          if server_res.get('status') == 'ok':
+              server = server_res['data']['servers'][0]['name']
+              print(f'✅ Servidor seleccionado: {server}')
+          else:
+              print('❌ Error de la API de Gofile')
+              exit(1)
+              
+          print(f'⬆️ Subiendo a Gofile...')
+          upload_url = f'https://{server}.gofile.io/contents/uploadfile'
+          
+          with open(file_path, 'rb') as f:
+              upload_res = requests.post(upload_url, files={'file': f}).json()
+              if upload_res.get('status') == 'ok':
+                  download_link = upload_res['data']['downloadPage']
+                  print('\n========================================')
+                  print('🎉 ¡SUBIDA EXITOSA AL SERVIDOR!')
+                  print(f'➡️ ENLACE DE GOFILE: {download_link}')
+                  print('========================================\n')
+              else:
+                  print(f'❌ Error interno de Gofile: {upload_res}')
+          "
